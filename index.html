@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inside a Film Camera</title>
+<meta name="description" content="Follow photons through a cutaway film SLR, from the subject to the silver crystals in the film.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#140d0c;--panel:#211614ee;--line:#4a322c;--text:#f6e9df;--dim:#c3a99c;--safe:#ff5a36;--edge:#ffb35c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--text);font:400 16px/1.5 Barlow,system-ui,sans-serif}
+canvas#view{position:fixed;left:0;top:0;width:100%;height:calc(100% - 96px);display:block;touch-action:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--edge);outline-offset:2px}
+.panel{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
+#story{left:20px;top:20px;width:340px}
+h1{font:600 17px/1.2 "Barlow Condensed",sans-serif;color:var(--edge);margin:0 0 10px}
+h2{font:600 30px/1.05 "Barlow Condensed",sans-serif;margin:0 0 8px;text-wrap:balance}
+#story p{margin:0;color:#e9d7cb}
+#nav{display:flex;gap:8px;margin-top:14px}
+#nav button{background:none;border:1px solid var(--line);border-radius:4px;padding:8px 14px}
+#nav button:hover{border-color:var(--edge)}
+#nav #play{background:var(--safe);border-color:var(--safe);color:#210b05;font-weight:600;flex:1}
+#controls{right:20px;top:20px;width:248px}
+#controls summary{font:600 19px/1.2 "Barlow Condensed",sans-serif;cursor:pointer}
+label.row{display:block;margin-top:12px;font-size:14px;color:var(--dim)}
+label.row span{float:right;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--safe);margin:4px 0 0;display:block}
+#meter{margin-top:14px;font-size:14px}
+#scale{position:relative;height:16px;border-bottom:2px solid var(--dim);background:repeating-linear-gradient(90deg,var(--dim) 0 1px,transparent 1px calc((100% - 1px)/6)) bottom/100% 7px no-repeat}
+#needle{position:absolute;bottom:0;width:3px;height:16px;margin-left:-1px;background:var(--safe);left:50%;transition:left .2s}
+#photo{right:20px;bottom:128px;width:248px;padding:12px}
+#photo canvas{width:100%;display:block;background:#000}
+#tabs{display:flex;margin-bottom:8px;gap:4px}
+#tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:4px 0;font-size:14px;color:var(--dim)}
+#tabs button[aria-pressed=true]{color:var(--text);border-color:var(--safe)}
+#photo p{margin:8px 0 0;font-size:13px;line-height:1.4;color:var(--dim)}
+/* the stepper is a strip of 35mm film */
+#strip{position:fixed;left:0;right:0;bottom:0;background:#2b1710;padding:17px 12px;display:flex;gap:6px;overflow-x:auto}
+#strip::before,#strip::after{content:"";position:absolute;left:0;right:0;height:9px;pointer-events:none;background:repeating-linear-gradient(90deg,transparent 0 6px,var(--ink) 6px 18px,transparent 18px 24px)}
+#strip::before{top:4px}#strip::after{bottom:4px}
+#strip button{flex:1 0 104px;height:62px;text-align:left;background:#3b2118;border:0;border-radius:2px;padding:7px 10px;font:500 17px/1.1 "Barlow Condensed",sans-serif;color:#e6c3ae}
+#strip button b{display:block;font-size:13px;color:var(--edge);font-weight:500;margin-bottom:3px}
+#strip button:hover{background:#4c2b1f}
+#strip button[aria-current=step]{background:var(--edge);color:#2a1206}
+#strip button[aria-current=step] b{color:#6b2a0c}
+.tag{position:fixed;left:0;top:0;pointer-events:none;font:500 15px/1 "Barlow Condensed",sans-serif;padding:4px 7px;background:#140d0cd9;border-left:2px solid var(--edge);white-space:nowrap;transition:opacity .3s}
+#fail{position:fixed;inset:0;display:none;place-items:center;padding:30px;text-align:center}
+[hidden]{display:none!important}
+@media(max-width:820px){
+ #story{left:8px;right:8px;top:8px;width:auto;padding:12px}
+ h1{display:none}h2{font-size:23px}#story p{font-size:14px;line-height:1.4}
+ #nav{margin-top:8px}#nav button{padding:6px 12px}
+ #controls{right:8px;top:auto;bottom:104px;width:190px;padding:10px 12px}
+ #photo{left:8px;right:auto;bottom:104px;width:160px;padding:8px}#photo p{display:none}
+ #controls summary{font-size:17px;white-space:nowrap}#tabs{gap:0}#tabs button{font-size:12px;padding:4px 0;white-space:nowrap}
+}
+@media(max-height:760px) and (min-width:821px){#photo{width:200px}#photo p{display:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="3D cutaway of a film camera with photons passing through it"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<section class="panel" id="story">
+  <h1>Inside a film camera</h1>
+  <div aria-live="polite"><h2 id="title"></h2><p id="text"></p></div>
+  <div id="nav"><button id="prev" aria-label="Previous step">Back</button><button id="play">Take a picture</button><button id="next" aria-label="Next step">Next</button></div>
+</section>
+<details class="panel" id="controls" open>
+  <summary>Camera settings</summary>
+  <label class="row">Aperture <span id="fv"></span><input id="f" type="range" min="0" max="6" step="1" value="2"></label>
+  <label class="row">Shutter speed <span id="sv"></span><input id="s" type="range" min="0" max="5" step="1" value="2"></label>
+  <label class="row">Focus <span id="dv"></span><input id="d" type="range" min="0" max="1" step="0.01" value="0"></label>
+  <label class="row">Animation speed <span id="tv"></span><input id="t" type="range" min="0.2" max="2" step="0.1" value="1"></label>
+  <div id="meter"><div id="scale"><div id="needle"></div></div><div id="mv"></div></div>
+</details>
+<section class="panel" id="photo" hidden>
+  <div id="tabs"><button data-v="film">On film</button><button data-v="neg">Negative</button><button data-v="print">Print</button></div>
+  <canvas id="shot" width="300" height="200" aria-label="The picture recorded by the simulated photons"></canvas>
+  <p id="note"></p>
+</section>
+<nav id="strip" aria-label="Steps"></nav>
+<div id="fail">This explainer needs WebGL and a connection to load three.js. Try another browser, or check that WebGL is turned on.</div>
+
+<script>window.__t=setTimeout(()=>{if(!window.__ready)document.getElementById('fail').style.display='grid'},12000)</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+// 1 unit = 10 mm. The optical axis is x: subject on the left, film on the right.
+const $=id=>document.getElementById(id), rnd=Math.random, clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const lerp=(a,b,t)=>a+(b-a)*t, V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const FILM_X=7.5, SHUT_X=7.2, MIRROR_X=5.5, SCREEN_Y=2, STAR_X=-14, HILL_X=-24, LENS_NEAR=.9;
+const FW=3.6, FH=2.4, RMAX=1.15;
+const STOPS=[2,2.8,4,5.6,8,11,16], SPEEDS=[30,60,125,250,500,1000], TRAVEL=2.2; // curtain travel: 1/60 s shown as 2.2 s
+const set={f:4,s:125,focus:0,time:1};
+
+/* ---------- optics: six thin elements, paraxial ray tracing ---------- */
+const EL=[{x:-1.5,p:.11,r:1.75},{x:-.95,p:.12,r:1.6},{x:-.45,p:-.14,r:1.35},{x:.45,p:-.14,r:1.35},{x:.95,p:.15,r:1.6},{x:1.5,p:.12,r:1.7}];
+let lensX=LENS_NEAR;
+function focusOf(objX,lx,k){ // where light from an on-axis point meets again
+  let y=0,s=.01,x=objX;
+  for(const e of EL){y+=s*(lx+e.x-x);x=lx+e.x;s-=e.p*k*y}
+  return s<0?x-y/s:1e3;
+}
+{let a=.3,b=4;for(let i=0;i<60;i++){const m=(a+b)/2;focusOf(STAR_X,LENS_NEAR,m)>FILM_X?a=m:b=m}EL.forEach(e=>e.p*=a)}
+let LENS_FAR;
+{let a=LENS_NEAR,b=2.6;for(let i=0;i<50;i++){const m=(a+b)/2;focusOf(HILL_X,m,1)<FILM_X?a=m:b=m}LENS_FAR=a}
+const toStop=(y,s,x)=>{for(let i=0;i<3;i++){y+=s*(lensX+EL[i].x-x);x=lensX+EL[i].x;s-=EL[i].p*y}return y+s*(lensX-x)};
+function back(q,sl,plane){ // film point and slope, traced backwards to the stop or to a plane in front
+  let y=q,s=sl,x=FILM_X;
+  for(let i=5;i>=0;i--){
+    if(i===2&&plane===null)return y+s*(lensX-x);
+    y+=s*(lensX+EL[i].x-x);x=lensX+EL[i].x;s+=EL[i].p*y;
+  }
+  return y+s*(plane-x);
+}
+// Every step is linear, so subject position = c[0]*filmPoint + c[1]*stopPoint
+const co={};
+function solveOptics(){
+  const A=back(1,0,null),B=back(0,1,null);
+  for(const [n,x] of [['star',STAR_X],['hill',HILL_X]]){const s1=back(0,1,x)/B;co[n]=[back(1,0,x)-A*s1,s1]}
+}
+
+/* ---------- the subject: a star lantern in front of hills ---------- */
+const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const STAR=4.6,HW=19,HH=12.7;
+function drawStar(){
+  const c=mk(384,384),g=c.getContext('2d');g.translate(192,166);
+  const pt=(r,a)=>[Math.sin(a)*r,-Math.cos(a)*r];
+  for(const x of [-88,88]){const grd=g.createLinearGradient(0,90,0,210);grd.addColorStop(0,'#ffd23c');grd.addColorStop(1,'#e8362c');g.strokeStyle=grd;g.lineWidth=7;
+    for(let k=-1;k<2;k++){g.beginPath();g.moveTo(x,118);g.quadraticCurveTo(x+k*8,165,x+k*17,208);g.stroke()}}
+  g.lineWidth=9;g.strokeStyle='#f7c331';g.beginPath();g.arc(0,0,146,0,7);g.stroke();
+  const cols=['#e8262a','#1f9d55','#2464d8','#ef7d1a','#c22f9b'];
+  for(let i=0;i<5;i++){const a=i*Math.PI*.4,p=pt(150,a),l=pt(60,a-Math.PI/5),r=pt(60,a+Math.PI/5);
+    g.fillStyle=cols[i];g.beginPath();g.moveTo(0,0);g.lineTo(...l);g.lineTo(...p);g.closePath();g.fill();
+    g.fillStyle=cols[i];g.beginPath();g.moveTo(0,0);g.lineTo(...r);g.lineTo(...p);g.closePath();g.fill();
+    g.fillStyle='#ffffff40';g.fill();
+    g.strokeStyle='#fff3c4';g.lineWidth=4;g.beginPath();g.moveTo(...l);g.lineTo(...p);g.lineTo(...r);g.stroke()}
+  g.fillStyle='#fff6d0';g.beginPath();g.arc(0,0,27,0,7);g.fill();
+  return c;
+}
+function drawHills(){
+  const c=mk(768,512),g=c.getContext('2d');
+  let s=g.createLinearGradient(0,0,0,330);s.addColorStop(0,'#3f8fd6');s.addColorStop(1,'#cfe9f2');g.fillStyle=s;g.fillRect(0,0,768,512);
+  g.fillStyle='#fff7cf';g.beginPath();g.arc(610,110,40,0,7);g.fill();
+  g.fillStyle='#ffffffd0';for(const [x,y,r] of [[150,95,30],[188,84,38],[232,97,28],[420,60,20],[448,54,26],[478,62,18]]){g.beginPath();g.arc(x,y,r,0,7);g.fill()}
+  const hill=(col,b,a,f,p)=>{g.fillStyle=col;g.beginPath();g.moveTo(0,512);for(let x=0;x<=768;x+=8)g.lineTo(x,b+Math.sin(x*f+p)*a+Math.sin(x*f*2.3)*a*.3);g.lineTo(768,512);g.fill()};
+  hill('#6f9fb0',290,42,.011,1);hill('#4f9a5c',345,30,.009,3);hill('#7cb342',410,18,.007,0);
+  g.fillStyle='#b5713a';g.fillRect(560,345,92,62);g.fillStyle='#e2b04c';g.beginPath();g.moveTo(540,350);g.lineTo(606,298);g.lineTo(672,350);g.fill();
+  g.fillStyle='#4a2a18';g.fillRect(594,368,24,39);
+  g.strokeStyle='#7b5230';g.lineWidth=12;g.beginPath();g.moveTo(140,440);g.quadraticCurveTo(128,350,156,262);g.stroke();
+  g.strokeStyle='#2c7a36';g.lineWidth=11;for(let i=0;i<8;i++){const a=i/7*Math.PI*1.25-Math.PI*1.125;g.beginPath();g.moveTo(156,262);g.quadraticCurveTo(156+Math.cos(a)*48,262+Math.sin(a)*48-16,156+Math.cos(a)*82,262+Math.sin(a)*70+16);g.stroke()}
+  return c;
+}
+const starC=drawStar(),hillC=drawHills();
+const data=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,o=new Float32Array(d.length);for(let i=0;i<d.length;i++)o[i]=i%4===3?d[i]/255:Math.pow(d[i]/255,2.2);return o};
+const starD=data(starC),hillD=data(hillC),SW=384;
+// index of the pixel light leaves from, or -1. Cards face +x, so u runs along -z.
+const starAt=(y,z)=>{const u=(.5-z/STAR)*SW|0,v=(.5-y/STAR)*SW|0;if(u<0||v<0||u>=SW||v>=SW)return -1;const i=(v*SW+u)*4;return starD[i+3]>.5?i:-1};
+const hillAt=(y,z)=>(clamp((.5-y/HH)*512|0,0,511)*768+clamp((.5-z/HW)*768|0,0,767))*4;
+
+/* ---------- renderer ---------- */
+const renderer=new THREE.WebGLRenderer({canvas:$('view'),antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+const scene=new THREE.Scene();scene.background=new THREE.Color('#140d0c');
+const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),.04).texture;scene.environmentIntensity=.45;
+const cam=new THREE.PerspectiveCamera(35,1,.1,300);
+const orbit=new OrbitControls(cam,renderer.domElement);orbit.enableDamping=true;orbit.minDistance=3;orbit.maxDistance=90;
+const key=new THREE.DirectionalLight('#ffe9d2',2.2);key.position.set(-6,14,16);scene.add(key);
+const rim=new THREE.DirectionalLight('#ff6a40',.8);rim.position.set(12,4,-12);scene.add(rim);
+
+const world=new THREE.Group();scene.add(world);
+const std=(color,o={})=>new THREE.MeshStandardMaterial({color,roughness:.55,metalness:.2,...o});
+const M={black:std('#2a2523',{roughness:.85}),chrome:std('#b9b4ad',{metalness:.9,roughness:.32}),cut:std('#d8321c',{roughness:.6,metalness:0}),dark:std('#151110',{roughness:.95,side:THREE.DoubleSide}),
+  glass:new THREE.MeshPhysicalMaterial({color:'#bfe0ff',transparent:true,opacity:.24,roughness:.03,metalness:0,clearcoat:1,side:THREE.DoubleSide,depthWrite:false,envMapIntensity:2.5})};
+const add=(geo,mat,x=0,y=0,z=0,p=world)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);p.add(m);return m};
+const card=(c,w,h,x,y=0)=>{const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;
+  const m=add(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true,alphaTest:.3,side:THREE.DoubleSide,color:'#b8b8b8',toneMapped:false}),x,y);m.rotation.y=Math.PI/2;return m};
+card(hillC,HW,HH,HILL_X-.02);card(starC,STAR,STAR,STAR_X-.02);
+add(new THREE.CylinderGeometry(.02,.02,4.2),M.chrome,STAR_X,4.35,0);
+
+// Body: the near half is sliced away and the cut faces are painted red, like a museum cutaway.
+function wall(x0,x1,y0,y1,z0=-6.4,z1=0,mat=M.black){
+  return add(new THREE.BoxGeometry(x1-x0,y1-y0,z1-z0),[mat,mat,mat,mat,M.cut,mat],(x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
+}
+wall(3.4,8.7,-2.65,-2.35,-6.4,0,M.chrome);           // base plate
+wall(8.4,8.7,-2.35,2.25);                             // back door
+wall(3.4,3.75,-2.35,-1.8);wall(3.4,3.75,1.8,2.25);    // front, above and below the mount
+wall(3.4,3.75,-2.35,2.25,-6.4,-2.1);
+wall(7,7.15,-2.35,-1.3);wall(7,7.15,1.3,2.25);        // film gate
+wall(3.4,3.55,2.25,4.95,-1.9,0,M.chrome);wall(3.4,5,4.95,5.1,-1.9,0,M.chrome);
+wall(7,8.7,2.25,2.5,-1.9,0,M.chrome);wall(3.4,8.7,2.25,2.5,-6.4,-1.9,M.chrome);
+{const r=wall(-1.45,1.45,-.07,.07,-1.9,0,M.chrome);r.position.set(6.2,4.36,-.95);r.rotation.z=-Math.atan(.577);
+ wall(7.35,7.5,2.5,2.95,-1.9,0,M.chrome);wall(7.35,7.5,3.68,3.85,-1.9,0,M.chrome)}
+add(new THREE.PlaneGeometry(3.25,4.6),M.dark,5.38,0,-2.05);                 // mirror box wall
+add(new THREE.CylinderGeometry(.42,.42,.35,32),M.chrome,4.9,2.67,-5.2);     // shutter button
+add(new THREE.CylinderGeometry(.18,.18,.2,24),M.cut,4.9,2.92,-5.2);
+add(new THREE.CylinderGeometry(.75,.75,.4,40),M.chrome,6.7,2.7,-4.2);       // speed dial
+
+// Lens barrel, half cylinder
+const lens=new THREE.Group();world.add(lens);
+function tube(x0,x1,r,t,p,mat=M.black){
+  for(const rr of [r,r+t]){const g=new THREE.CylinderGeometry(rr,rr,x1-x0,48,1,true,Math.PI/2,Math.PI);g.rotateZ(Math.PI/2);add(g,rr===r?M.dark:Object.assign(mat.clone(),{side:THREE.DoubleSide}),(x0+x1)/2,0,0,p)}
+  for(const s of [-1,1])add(new THREE.BoxGeometry(x1-x0,t,.04),M.cut,(x0+x1)/2,s*(r+t/2),0,p);
+}
+tube(1.2,3.45,2.0,.2,world,M.chrome);
+tube(-2.1,1.7,1.8,.18,lens);
+function glassGeo(r,h1,h2,t){ // h = bulge of the front and rear surfaces, t = edge thickness
+  const p=[],n=14;
+  for(let i=0;i<=n;i++){const q=i/n;p.push(new THREE.Vector2(Math.max(r*q,1e-4),-t/2-h1*(1-q*q)))}
+  for(let i=n;i>=0;i--){const q=i/n;p.push(new THREE.Vector2(Math.max(r*q,1e-4),t/2+h2*(1-q*q)))}
+  const g=new THREE.LatheGeometry(p,56);g.rotateZ(-Math.PI/2);return g;
+}
+[[.24,.02,.08],[.26,-.14,.12],[-.02,-.2,.36],[-.2,-.02,.36],[-.14,.26,.12],[.04,.24,.08]].forEach(([a,b,t],i)=>{
+  add(glassGeo(EL[i].r,a,b,t),M.glass,EL[i].x,0,0,lens);
+  const ring=add(new THREE.TorusGeometry(EL[i].r,.022,8,64),std('#9fc4e6',{metalness:.6,roughness:.3}),EL[i].x,0,0,lens);ring.rotation.y=Math.PI/2;
+});
+
+// Iris
+const irisM=new THREE.Mesh(new THREE.BufferGeometry(),std('#b0a59a',{metalness:.25,roughness:.5,side:THREE.DoubleSide}));
+const irisL=new THREE.LineSegments(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:'#1b1513'}));
+const iris=new THREE.Group();iris.add(irisM,irisL);iris.rotation.y=-Math.PI/2;lens.add(iris);
+let irisR=RMAX,irisDrawn=-1;
+function drawIris(){
+  if(Math.abs(irisR-irisDrawn)<.002)return;irisDrawn=irisR;
+  const n=7,R=1.34,tw=irisR*1.4,sh=new THREE.Shape(),h=new THREE.Path(),L=[];sh.absarc(0,0,R,0,Math.PI*2);
+  for(let i=0;i<n;i++){const a=i/n*Math.PI*2+tw,x=Math.cos(a)*irisR*1.03,y=Math.sin(a)*irisR*1.03;i?h.lineTo(x,y):h.moveTo(x,y);
+    const b=a+Math.acos(clamp(irisR/R))*.95+.1;L.push(x,y,-.012,Math.cos(b)*R,Math.sin(b)*R,-.012,x,y,.012,Math.cos(b)*R,Math.sin(b)*R,.012)}
+  h.closePath();sh.holes.push(h);irisM.geometry.dispose();irisM.geometry=new THREE.ShapeGeometry(sh,48);
+  irisL.geometry.dispose();irisL.geometry=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(L,3));
+}
+
+// Reflex mirror, hinged at the top rear
+const hinge=new THREE.Group();hinge.position.set(6.7,1.2,0);world.add(hinge);
+add(new THREE.BoxGeometry(3.4,.05,3.5),std('#dfe9f2',{metalness:1,roughness:.04}),-1.7,.03,0,hinge);
+add(new THREE.BoxGeometry(3.4,.06,3.5),M.dark,-1.7,-.03,0,hinge);
+let mirror=0; // 0 = down, 1 = up
+
+// Focusing screen, pentaprism, eyepiece, eye
+add(new THREE.BoxGeometry(2.5,.07,3.6),new THREE.MeshStandardMaterial({color:'#f3efe2',transparent:true,opacity:.45,roughness:.9,depthWrite:false}),5.5,SCREEN_Y,0);
+{const s=new THREE.Shape([[4.17,2.18],[6.75,2.18],[6.75,3.58],[4.7,4.76],[3.95,4.76],[3.58,4.4]].map(p=>new THREE.Vector2(...p)));
+ const g=new THREE.ExtrudeGeometry(s,{depth:3,bevelEnabled:false});add(g,M.glass,0,0,-1.5);
+ add(new THREE.EdgesGeometry(g),0).removeFromParent();
+ const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),new THREE.LineBasicMaterial({color:'#9fc4e6',transparent:true,opacity:.55}));e.position.z=-1.5;world.add(e);
+ add(glassGeo(.5,.08,.08,.08),M.glass,7.95,3.35,0)}
+const eye=new THREE.Group();eye.position.set(11.4,3.35,0);world.add(eye);
+add(new THREE.SphereGeometry(.85,40,28),std('#efe6de',{roughness:.3,metalness:0}),0,0,0,eye);
+{const a=add(new THREE.SphereGeometry(.858,32,16,0,Math.PI*2,0,.5),std('#7a4a26',{roughness:.3}),0,0,0,eye);a.rotation.z=Math.PI/2;
+ const b=add(new THREE.SphereGeometry(.866,32,16,0,Math.PI*2,0,.22),std('#080505',{roughness:.2}),0,0,0,eye);b.rotation.z=Math.PI/2}
+
+// Shutter: two cloth curtains travelling along z
+const cloth=std('#3a302d',{roughness:.95,side:THREE.DoubleSide});
+const cur=[0,1].map(i=>{const g=new THREE.PlaneGeometry(1,2.6);g.translate(i?-.5:.5,0,0);const m=add(g,i?std('#54423c',{roughness:.95,side:THREE.DoubleSide}):cloth,SHUT_X+i*.03,0,0);m.rotation.y=-Math.PI/2;
+  const e=add(new THREE.BoxGeometry(.05,2.6,.07),M.chrome,SHUT_X+i*.03,0,0);return{m,e}});
+for(const z of [-1.95,1.95])add(new THREE.CylinderGeometry(.1,.1,2.7,20),M.chrome,SHUT_X,0,z);
+const Z=1.85;let shT=-1,s1=-Z,s2=-Z;
+const delay=()=>60/set.s*TRAVEL;
+function placeCurtains(){
+  s1=shT<0?-Z:-Z+2*Z*clamp(shT/TRAVEL);s2=shT<0?-Z:-Z+2*Z*clamp((shT-delay())/TRAVEL);
+  cur[0].m.position.z=cur[0].e.position.z=s1;cur[0].m.scale.x=Math.max(Z-s1,.001);
+  cur[1].m.position.z=cur[1].e.position.z=s2;cur[1].m.scale.x=Math.max(s2+Z,.001);
+}
+
+// Film strip, cassette, take-up spool
+const GW=300,GH=200,frameC=mk(GW,GH),frameG=frameC.getContext('2d'),frameT=new THREE.CanvasTexture(frameC);frameT.colorSpace=THREE.SRGBColorSpace;
+let stripT;
+{const c=mk(608,560),g=c.getContext('2d');g.fillStyle='#8a5a3a';g.fillRect(0,0,608,560);g.fillStyle='#a87a55';g.fillRect(16,88,576,384);
+ for(let i=0;i<8;i++)for(const y of [30,498]){g.clearRect(i*76+22,y,32,42)}
+ g.fillStyle='#ffb35c';g.font='600 20px sans-serif';g.fillText('ISO 100',40,22);g.fillText('12',300,22);g.fillText('▸ 12A',470,22);
+ stripT=new THREE.CanvasTexture(c);stripT.colorSpace=THREE.SRGBColorSpace;stripT.wrapS=THREE.RepeatWrapping;stripT.repeat.x=11/3.8;stripT.offset.x=-((4.6-1.9)/3.8)}
+const strip=add(new THREE.PlaneGeometry(11,3.5),new THREE.MeshStandardMaterial({map:stripT,alphaTest:.5,side:THREE.DoubleSide,roughness:.5,metalness:0}),FILM_X+.03,0,.9);strip.rotation.y=-Math.PI/2;
+const frame=add(new THREE.PlaneGeometry(FW,FH),new THREE.MeshBasicMaterial({map:frameT,toneMapped:false,transparent:true}),FILM_X,0,0);frame.rotation.y=-Math.PI/2;
+add(new THREE.CylinderGeometry(.95,.95,3.7,40),std('#d98a1f',{roughness:.4}),7.7,0,-5.3);
+for(const y of [-1.95,1.95])add(new THREE.CylinderGeometry(.99,.99,.16,40),M.chrome,7.7,y,-5.3);
+const spool=add(new THREE.CylinderGeometry(.32,.32,3.7,12),std('#6b5a52'),7.8,0,6.4);
+let wind=0;
+
+/* ---------- exposure: the picture really is built from traced rays ---------- */
+const acc=new Float32Array(GW*GH*3);let exposed=false;
+function clearFilm(){acc.fill(0);exposed=false;paint()}
+function deposit(spp,dt,z0,z1){ // spp rays for every pixel between z0 and z1
+  if(z1<=z0)return;
+  const [a1,a2]=co.star,[b1,b2]=co.hill,r=irisR,flux=(r/RMAX)**2/4,c0=(z0/FW+.5)*GW,c1=(z1/FW+.5)*GW;
+  for(let u=Math.max(0,Math.floor(c0));u<Math.min(GW,Math.ceil(c1));u++){
+    const w=dt*flux*(Math.min(u+1,c1)-Math.max(u,c0))/spp;
+    for(let v=0;v<GH;v++){const j=(v*GW+u)*3;
+      for(let i=0;i<spp;i++){
+        const z=((u+rnd())/GW-.5)*FW,y=(.5-(v+rnd())/GH)*FH,q=r*Math.sqrt(rnd()),t=rnd()*6.2832,ay=q*Math.sin(t),az=q*Math.cos(t);
+        let k=starAt(a1*y+a2*ay,a1*z+a2*az),D=starD;
+        if(k<0){D=hillD;k=hillAt(b1*y+b2*ay,b1*z+b2*az)}
+        acc[j]+=D[k]*w;acc[j+1]+=D[k+1]*w;acc[j+2]+=D[k+2]*w;
+      }}
+  }
+}
+const tone=e=>Math.pow(1-Math.exp(-23*e),1/2.2),shotG=$('shot').getContext('2d'),img=frameG.createImageData(GW,GH),img2=shotG.createImageData(GW,GH);
+let view='print';
+function paint(){
+  const a=img.data,b=img2.data;
+  for(let y=0;y<GH;y++)for(let x=0;x<GW;x++){
+    const i=y*GW+x,o=i*4,t=((view==='print'?GH-1-y:y)*GW+x)*4;
+    for(let c=0;c<3;c++){const v=tone(acc[i*3+c]);a[o+c]=v*255;b[t+c]=view==='neg'?(1-v*.85)*[255,150,88][c]:v*255}
+    a[o+3]=Math.min(255,(a[o]+a[o+1]+a[o+2])*3);b[t+3]=255;
+  }
+  frameG.putImageData(img,0,0);frameT.needsUpdate=true;shotG.putImageData(img2,0,0);
+}
+const stopR=()=>RMAX*2/set.f;
+function exposeInstant(){const o=irisR;irisR=stopR();acc.fill(0);deposit(12,delay(),-FW/2,FW/2);irisR=o;exposed=true;paint()}
+
+/* ---------- visible photons ---------- */
+const N=760,TAIL=6,ph=[];
+const glow=(()=>{const c=mk(64,64),g=c.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'#fff');r.addColorStop(.25,'#ffffffcc');r.addColorStop(.5,'#ffffff33');r.addColorStop(1,'#fff0');g.fillStyle=r;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
+function cloud(n,size,parent){
+  const g=new THREE.BufferGeometry(),l=new THREE.BufferGeometry(),dyn=k=>new THREE.BufferAttribute(new Float32Array(k*3),3).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute('position',dyn(n));g.setAttribute('color',dyn(n));l.setAttribute('position',dyn(n*TAIL*2));l.setAttribute('color',dyn(n*TAIL*2));
+  const o={vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false};
+  const p=new THREE.Points(g,new THREE.PointsMaterial({...o,size,map:glow})),s=new THREE.LineSegments(l,new THREE.LineBasicMaterial(o));
+  p.frustumCulled=s.frustumCulled=false;p.renderOrder=s.renderOrder=5;parent.add(p,s);
+  return{P:g.attributes.position,C:g.attributes.color,LP:l.attributes.position,LC:l.attributes.color,flush(){for(const a of [this.P,this.C,this.LP,this.LC])a.needsUpdate=true}};
+}
+const cl=cloud(N,.3,world);
+const BEAMS=[[1.72,0],[-.05,0],[-1.45,1.2]]; // three points on the lantern used to show focusing
+function node(p,x,y,z){const i=p.n++,a=p.pts;a[i*3]=x;a[i*3+1]=y;a[i*3+2]=z;p.cum[i]=i?p.cum[i-1]+Math.hypot(x-a[i*3-3],y-a[i*3-2],z-a[i*3-1]):0}
+function at(p,d,o){d=clamp(d,0,p.cum[p.n-1]);let i=1;while(i<p.n-1&&p.cum[i]<d)i++;const a=p.pts,t=(d-p.cum[i-1])/(p.cum[i]-p.cum[i-1]||1),k=i*3;
+  o[0]=lerp(a[k-3],a[k],t);o[1]=lerp(a[k-2],a[k+1],t);o[2]=lerp(a[k-1],a[k+2],t)}
+function tint(p,D,i){const m=Math.max(D[i],D[i+1],D[i+2],.05),g=.09;p.c=[D[i]/m+g,D[i+1]/m+g,D[i+2]/m+g]}
+function spawn(p){
+  p.d=0;p.die=0;p.phase=0;p.speed=7*(.92+rnd()*.16);
+  const stray=step===0&&rnd()<.35,beam=step>=2&&rnd()<.72;
+  for(let tr=0;tr<12;tr++){
+    p.n=0;let sx=STAR_X,sy,sz,k;
+    if(beam){[sy,sz]=BEAMS[rnd()*3|0];k=starAt(sy,sz);if(k<0)k=starAt(0,0);tint(p,starD,k)}
+    else if(rnd()<.55){sy=(rnd()-.5)*STAR;sz=(rnd()-.5)*STAR;k=starAt(sy,sz);if(k<0)continue;tint(p,starD,k)}
+    else{sx=HILL_X;sy=(rnd()-.5)*10;sz=(rnd()-.5)*15;k=hillAt(sy,sz);tint(p,hillD,k)}
+    if(stray){const a=rnd()*6.28,b=(rnd()-.3)*1.3,l=5+rnd()*6;node(p,sx,sy,sz);node(p,sx+Math.abs(Math.cos(a))*l,sy+Math.sin(a)*l*.8,sz+b*l);p.kind=0;return}
+    const inner=rnd()<.65,q=(inner?irisR*.97:RMAX)*Math.sqrt(rnd()),t=rnd()*6.283,ay=q*Math.sin(t),az=q*Math.cos(t);p.stop=q;
+    const A=toStop(1,0,sx),B=toStop(0,1,sx);let dy=(ay-A*sy)/B,dz=(az-A*sz)/B,x=sx,y=sy,z=sz,ok=true;
+    if(sx===HILL_X&&starAt(y+dy*(STAR_X-x),z+dz*(STAR_X-x))>=0)continue; // hidden behind the lantern
+    node(p,x,y,z);
+    for(const e of EL){const X=lensX+e.x;y+=dy*(X-x);z+=dz*(X-x);x=X;if(Math.hypot(y,z)>e.r)ok=false;node(p,x,y,z);dy-=e.p*y;dz-=e.p*z}
+    if(!ok)continue;
+    node(p,FILM_X,y+dy*(FILM_X-x),z+dz*(FILM_X-x));
+    const len=p.cum[7]-p.cum[6],mx=(y-dy*x+MIRROR_X)/(1-dy);
+    p.dy=dy;p.dz=dz;p.kind=1;
+    p.dStop=(p.cum[3]+p.cum[4])/2;p.dMir=p.cum[6]+len*(mx-x)/(FILM_X-x);p.dShut=p.cum[6]+len*(SHUT_X-x)/(FILM_X-x);
+    return;
+  }
+  p.kind=0;p.n=0;node(p,STAR_X,0,0);node(p,STAR_X+.01,0,0);
+}
+const tmp=[0,0,0],tm2=[0,0,0];
+function reflect(p){ // mirror, focusing screen, two prism faces, eyepiece, eye
+  at(p,p.dMir,tmp);const [mx,my,mz]=tmp;p.n=7;node(p,mx,my,mz);
+  const h=SCREEN_Y-my,x=mx+p.dy*h,z=mz+p.dz*h;node(p,x,SCREEN_Y,z);
+  const dx=clamp((x-5.5)*.7,-.85,.85),px=5.5+dx,py=4.3-.577*dx;node(p,px,py,z*.6);
+  const ex=-.259,ey=.966,vx=-.866,vy=-.5,wx=px-3.854,wy=py-3.35; // meet the front face of the prism
+  const u=clamp((wx*vy-wy*vx)/(ex*vy-ey*vx)*.6,-.7,.7);
+  node(p,3.854+ex*u,3.35+ey*u,z*.4);node(p,7.95,3.35+ey*u*.35,z*.2);node(p,10.55,3.35,0);p.kind=2;
+}
+for(let i=0;i<N;i++)ph.push({pts:new Float32Array(42),cum:new Float32Array(14),n:0,c:[1,1,1]});
+function updatePhotons(dt){
+  for(let i=0;i<N;i++){
+    const p=ph[i];
+    if(p.die>0){p.die-=dt/.28;if(p.die<=0)spawn(p)}
+    else{
+      p.d+=p.speed*dt;const end=p.cum[p.n-1];
+      const kill=d=>{p.d=d;p.die=1};
+      if(p.kind===1){
+        if(p.phase===0&&p.d>=p.dStop){p.phase=1;if(p.stop>irisR)kill(p.dStop)}
+        if(!p.die&&p.phase===1&&p.d>=p.dMir){p.phase=2;if(mirror<.5)reflect(p)}
+        if(!p.die&&p.kind===1&&p.phase===2&&p.d>=p.dShut){p.phase=3;at(p,p.dShut,tmp);if(!(tmp[2]>s2&&tmp[2]<s1)||Math.abs(tmp[1])>FH/2+.1||Math.abs(tmp[2])>FW/2)kill(p.dShut)}
+      }
+      if(!p.die&&p.d>=end)kill(end);
+    }
+    let f=p.die>0?p.die:1;if(p.kind===0)f*=clamp(1-p.d/p.cum[p.n-1])*.8;
+    f*=clamp(p.d*1.5);
+    at(p,p.d,tmp);const [r,g,b]=p.c,hot=p.die>0?1.7:1.25;
+    cl.P.setXYZ(i,...tmp);cl.C.setXYZ(i,r*f*hot,g*f*hot,b*f*hot);
+    const L=1.5*(p.die>0?p.die:1);
+    for(let k=0;k<TAIL;k++){
+      const j=(i*TAIL+k)*2,q0=(1-k/TAIL)**1.6*f*.5,q1=(1-(k+1)/TAIL)**1.6*f*.5;
+      at(p,p.d-L*(k+1)/TAIL,tm2);
+      cl.LP.setXYZ(j,...tmp);cl.LP.setXYZ(j+1,...tm2);cl.LC.setXYZ(j,r*q0,g*q0,b*q0);cl.LC.setXYZ(j+1,r*q1,g*q1,b*q1);
+      tmp[0]=tm2[0];tmp[1]=tm2[1];tmp[2]=tm2[2];
+    }
+  }
+  cl.flush();
+}
+
+/* ---------- the emulsion, magnified ---------- */
+const macro=new THREE.Group();macro.position.set(0,-40,0);scene.add(macro);
+const LAY=[{x:.2,w:1.1,c:'#3d7bff'},{x:1.5,w:1.1,c:'#35c765'},{x:2.75,w:1.1,c:'#ff4a36'}];
+const slab=(x,w,c,o)=>{const g=new THREE.BoxGeometry(w,3.6,3.6);add(g,new THREE.MeshStandardMaterial({color:c,transparent:true,opacity:o,roughness:.3,metalness:0,depthWrite:false}),x+w/2,0,0,macro);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(g),new THREE.LineBasicMaterial({color:c,transparent:true,opacity:.5}));e.position.x=x+w/2;macro.add(e)};
+LAY.forEach(l=>slab(l.x,l.w,l.c,.1));slab(1.33,.14,'#ffd84a',.35);slab(3.95,1.5,'#d9a06a',.16);
+const GN=70,grains=new THREE.InstancedMesh(new THREE.CylinderGeometry(.17,.17,.055,6),new THREE.MeshStandardMaterial({roughness:.35,metalness:.25}),GN*3);macro.add(grains);
+const gr=[],dummy=new THREE.Object3D(),base=new THREE.Color('#cfc6bb'),colr=new THREE.Color();
+for(let l=0;l<3;l++)for(let i=0;i<GN;i++){
+  const g={p:V(LAY[l].x+.14+rnd()*(LAY[l].w-.28),(rnd()-.5)*3.2,(rnd()-.5)*3.2),h:0,l};gr.push(g);
+  dummy.position.copy(g.p);dummy.rotation.set(rnd()*.9,rnd()*3,1.57+(rnd()-.5)*.9);dummy.updateMatrix();grains.setMatrixAt(gr.length-1,dummy.matrix);
+}
+const spk=new THREE.InstancedMesh(new THREE.SphereGeometry(.06,10,8),new THREE.MeshBasicMaterial({color:'#fff',toneMapped:false}),GN*3);macro.add(spk);
+function paintGrain(i){const g=gr[i];colr.copy(base);if(g.h)colr.lerp(new THREE.Color(LAY[g.l].c),clamp(g.h/4)*.85);grains.setColorAt(i,colr);grains.instanceColor.needsUpdate=true;
+  dummy.position.copy(g.p);dummy.rotation.set(0,0,0);dummy.scale.setScalar(g.h>=4?1:1e-4);dummy.updateMatrix();spk.setMatrixAt(i,dummy.matrix);dummy.scale.setScalar(1);spk.instanceMatrix.needsUpdate=true}
+const resetGrains=()=>gr.forEach((g,i)=>{g.h=0;paintGrain(i)});resetGrains();
+const MN=64,mc=cloud(MN,.26,macro),mp=[];
+const mspawn=(p,first)=>{const l=rnd()*3|0;p.g=l*GN+(rnd()*26|0);const t=gr[p.g].p,o=V(-7,t.y+(rnd()-.5)*2.4,t.z+(rnd()-.5)*2.4);p.o=o;p.v=t.clone().sub(o);p.len=p.v.length();p.v.normalize();p.d=first?rnd()*5:0;p.die=0;p.c=new THREE.Color(LAY[l].c)};
+for(let i=0;i<MN;i++){const p={};mspawn(p,true);mp.push(p)}
+function updateMacro(dt){
+  for(let i=0;i<MN;i++){const p=mp[i];
+    if(p.die>0){p.die-=dt/.3;if(p.die<=0)mspawn(p)}else{p.d+=dt*4;if(p.d>=p.len){p.d=p.len;p.die=1;gr[p.g].h++;paintGrain(p.g)}}
+    const f=(p.die>0?p.die:1)*clamp(p.d),q=p.o.clone().addScaledVector(p.v,p.d),{r,g,b}=p.c;
+    mc.P.setXYZ(i,q.x,q.y,q.z);mc.C.setXYZ(i,(r+.12)*f*1.5,(g+.12)*f*1.5,(b+.12)*f*1.5);
+    for(let k=0;k<TAIL;k++){const j=(i*TAIL+k)*2;for(let e=0;e<2;e++){const w=(k+e)/TAIL,s=p.o.clone().addScaledVector(p.v,Math.max(0,p.d-1.3*w)),u=(1-w)**1.5*f;mc.LP.setXYZ(j+e,s.x,s.y,s.z);mc.LC.setXYZ(j+e,r*u,g*u,b*u)}}
+  }mc.flush();
+}
+
+/* ---------- the story ---------- */
+const STEPS=[
+ {n:'The scene',t:'Light leaves the scene',p:'Sunlight bounces off everything, scattering photons in all directions. Red paper sends out mostly red photons, green leaves mostly green. Only a tiny share happen to head for the lens.',c:[[2,9,38],[-6.5,-.6,0]],s:6},
+ {n:'Viewfinder',t:'First, light goes to your eye',p:'Before you press the button, a mirror sits in the way. It sends the light up to a focusing screen, then a glass pentaprism turns the image upright and passes it to your eye. The film stays in the dark.',c:[[2.5,4.6,19],[6.6,1.4,0]],s:7},
+ {n:'Lens',t:'The lens bends light together',p:'Light slows down in glass, so it changes direction at each curved surface. Photons that left one point on the lantern spread out, cross the whole lens, then get steered back to one point. Try the Focus slider to move that point.',c:[[-2.2,3.4,14.5],[1.6,0,0]],s:8},
+ {n:'Aperture',t:'The aperture limits the light',p:'Metal blades close down to the f-number you set. Photons that hit the blades stop there. A smaller hole means less light, and narrower cones, so more of the scene looks sharp.',c:[[-6.6,2,6.6],[1.1,0,0]],s:6},
+ {n:'Mirror up',t:'The mirror swings away',p:'Press the button and the mirror flips up. That is why an SLR viewfinder goes black for a moment. Now only the cloth shutter curtain stands between the light and the film.',c:[[1.6,3.2,14],[5.4,.6,0]],s:4.5},
+ {n:'Shutter',t:'The shutter lets light reach the film',p:'One curtain opens and a second one follows. The gap between them sets the exposure time. At fast speeds it is only a narrow slit sweeping across the frame. Notice the image lands upside down.',c:[[-.6,2.2,9.6],[6,0,.4]],s:99},
+ {n:'Emulsion',t:'Photons change silver crystals',p:'Magnified, color film has layers of tiny silver halide crystals. Blue light is caught first, then green, then red. After about four photons, a crystal holds a speck of silver, shown in white. The specks form an invisible latent image.',c:[[-3.6,-37.2,11.5],[1.9,-40.2,0]],s:9},
+ {n:'Picture',t:'Developed into a picture',p:'The film winds on, ready for the next shot. Later, developer forms dye around the marked crystals, making a negative with reversed tones and colors. Shining light through it onto paper gives the print. Change the settings to see the picture change.',c:[[-2.5,3,15],[6.6,0,1.8]],s:0},
+];
+const TAGS=[ // label, position, steps
+ ['Star lantern',()=>V(STAR_X,-2.3,0),[0]],['Hills',()=>V(HILL_X,-5,5),[0]],['Film camera',()=>V(5.5,-3,0),[0]],
+ ['Mirror',()=>V(4.6,-1.1,1.7),[1]],['Focusing screen',()=>V(4.4,2,1.8),[1]],['Pentaprism',()=>V(4.6,4.8,1.5),[1]],['Eyepiece',()=>V(8,2.85,.4),[1]],['Your eye',()=>V(11.4,2.4,.6),[1]],
+ ['Front element',()=>V(lensX-1.5,-1.8,0),[2]],['Rear element',()=>V(lensX+1.5,-1.8,0),[2]],['Aperture',()=>V(lensX,1.35,.4),[2]],['Film',()=>V(7.5,-1.8,1),[2]],
+ ['Aperture blades',()=>V(lensX,-1.3,.5),[3]],['Mirror, up',()=>V(4.6,1.25,1.75),[4]],['First curtain',()=>V(SHUT_X,-1.3,1.2),[4]],['Film',()=>V(7.5,-1.75,2.4),[4,5]],
+ ['First curtain',()=>V(SHUT_X,1.3,s1),[5],()=>s1<Z-.05],['Second curtain',()=>V(SHUT_X,-1.3,s2),[5],()=>s2>-Z+.05],
+ ['Catches blue',()=>V(.75,-38.2,1.8),[6]],['Catches green',()=>V(2.05,-41.8,1.8),[6]],['Catches red',()=>V(3.3,-38.2,1.8),[6]],['Yellow filter',()=>V(1.4,-42.15,1.8),[6]],['Plastic base',()=>V(4.7,-41.8,1.8),[6]],
+ ['Exposed frame',()=>V(7.5,-1.2,wind*3.8),[7]],['Take-up spool',()=>V(7.8,-1.8,6.4),[7]],
+].map(([t,p,s,w])=>{const e=document.createElement('div');e.className='tag';e.textContent=t;$('tags').append(e);return{e,p,s,w}});
+
+let step=0,stepT=0,auto=false,fly=null,wait=0,cam0=true;
+STEPS.forEach((s,i)=>{const b=document.createElement('button');b.innerHTML=`<b>${i+1} ▸</b>`;b.append(s.n);b.onclick=()=>{auto=false;go(i)};$('strip').append(b)});
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function pose(i){const [p,t]=STEPS[i].c.map(a=>V(...a)),small=innerWidth<=820,k=Math.max(1,(small?i?1.45:1.9:1.95)/cam.aspect);return{p:t.clone().add(p.sub(t).multiplyScalar(k)),t}}
+function go(i){
+  const was=step;step=i;stepT=0;$('title').textContent=STEPS[i].t;$('text').textContent=STEPS[i].p;
+  [...$('strip').children].forEach((b,j)=>{j===i?b.setAttribute('aria-current','step'):b.removeAttribute('aria-current');if(j===i&&$('strip').scrollWidth>innerWidth)$('strip').scrollTo({left:b.offsetLeft-innerWidth/2+52,behavior:'smooth'})});
+  const q=pose(i),jump=calm||cam0||(was===6)!==(i===6);cam0=false;
+  if(jump){cam.position.copy(q.p);orbit.target.copy(q.t);fly=null}else fly={p0:cam.position.clone(),t0:orbit.target.clone(),...q,k:0};
+  if(i<5){shT=-1;if(exposed)clearFilm()}
+  if(i===5){clearFilm();shT=-1;wait=was===4&&mirror>.9?.5:3.2}
+  if(i>5){if(!exposed||shT>=0&&shT<TRAVEL+delay())exposeInstant();shT=99}
+  if(i===6)resetGrains();
+  $('photo').hidden=i<5;
+  setView(i===7?'print':'film');ui();
+}
+function setView(v){view=v;[...$('tabs').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+  $('note').textContent={film:'The light as it landed: upside down.',neg:'After developing: tones and colors reversed.',print:'Printed and turned the right way up.'}[v];paint()}
+$('tabs').onclick=e=>e.target.dataset.v&&setView(e.target.dataset.v);
+$('prev').onclick=()=>{auto=false;go(Math.max(0,step-1))};$('next').onclick=()=>{auto=false;go(Math.min(7,step+1))};
+$('play').onclick=()=>{if(auto){auto=false;ui()}else{auto=true;go(step>=5?0:step)}};
+addEventListener('keydown',e=>{if(/INPUT|BUTTON|SUMMARY/.test(e.target.tagName))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click();if(e.key===' '){e.preventDefault();$('play').click()}});
+function ui(){
+  $('play').textContent=auto?'Pause tour':step>=5?'Take another':'Take a picture';
+  $('fv').textContent='f/'+set.f;$('sv').textContent='1/'+set.s+' s';$('tv').textContent=set.time.toFixed(1)+'×';
+  $('dv').textContent=set.focus<.08?'Lantern':set.focus>.92?'Hills':'In between';
+  const ev=Math.log2((125/set.s)*(16/(set.f*set.f))),r=Math.round(ev);
+  $('needle').style.left=clamp(50+ev*100/6,0,100)+'%';
+  $('mv').textContent=r===0?'Meter: good exposure':`Meter: ${Math.abs(r)} stop${Math.abs(r)>1?'s':''} too ${r>0?'bright':'dark'}`;
+}
+function changed(){
+  set.f=STOPS[$('f').value];set.s=SPEEDS[$('s').value];set.focus=+$('d').value;set.time=+$('t').value;
+  lensX=lerp(LENS_NEAR,LENS_FAR,set.focus);lens.position.x=lensX;solveOptics();ui();
+}
+for(const id of 'fsdt')$(id).oninput=()=>{changed();if(id!=='t'&&(step>5||step===5&&exposed))exposeInstant()};
+if(innerWidth<=820)$('controls').open=false;
+
+function size(){const w=innerWidth,h=innerHeight-96;renderer.setSize(w,h,false);cam.aspect=w/h;
+  cam.setViewOffset(w,h,w<=820?0:-45,w<=820?-h*.1:0,w,h);cam.updateProjectionMatrix();if(!fly&&window.__ready){const q=pose(step);cam.position.copy(q.p);orbit.target.copy(q.t)}}
+addEventListener('resize',size);size();
+orbit.addEventListener('start',()=>fly=null);
+
+/* ---------- loop ---------- */
+let tick=0;
+function advance(dt){ // dt is animation time
+  stepT+=dt;
+  const up=step>=4&&step<7?1:0,ir=step>=3&&step<7?stopR():RMAX,mv=(a,b,v)=>a+clamp(b-a,-v,v);
+  mirror=mv(mirror,up,dt/.45);irisR=mv(irisR,ir,dt*1.5);wind=mv(wind,step===7?1:0,step===7?dt/1.6:9);
+  const e=mirror*mirror*(3-2*mirror);hinge.rotation.z=lerp(Math.PI/4,0,e);
+  if(step===5&&!exposed){
+    wait-=dt;
+    if(wait<=0){
+      if(shT<0)shT=0;const a=shT;shT+=dt;placeCurtains();
+      deposit(1,dt,Math.max(s2,-FW/2),Math.min(s1,FW/2));
+      if(tick%3===0)paint();
+      if(a>=TRAVEL+delay()){exposed=true;stepT=0;paint()}
+    }
+  }
+  placeCurtains();
+  frame.position.z=wind*3.8;stripT.offset.x=-((4.6-1.9)/3.8)-wind;spool.rotation.y=-wind*6;
+  drawIris();
+  if(step===6)updateMacro(dt);else updatePhotons(dt);
+  if(auto){if(step===5?exposed&&stepT>2.5:step<7&&stepT>STEPS[step].s)go(step+1);if(step===7){auto=false;ui()}}
+}
+let last=performance.now();
+function loop(now){
+  const real=Math.min((now-last)/1000,.05);last=now;tick++;
+  world.visible=step!==6;macro.visible=step===6;
+  advance(real*set.time);
+  if(fly){fly.k=Math.min(1,fly.k+real/1.5);const k=fly.k*fly.k*(3-2*fly.k);cam.position.lerpVectors(fly.p0,fly.p,k);orbit.target.lerpVectors(fly.t0,fly.t,k);if(fly.k===1)fly=null}
+  orbit.update();renderer.render(scene,cam);
+  const w=innerWidth,h=innerHeight-96,R=['story','controls','photo'].map(i=>$(i).getBoundingClientRect());
+  for(const t of TAGS){let on=t.s.includes(step)&&!fly&&(!t.w||t.w());if(on){const q=t.p().project(cam),x=(q.x+1)/2*w+6,y=(1-q.y)/2*h+4,X=x+t.e.offsetWidth,Y=y+t.e.offsetHeight;
+    on=x>0&&y>0&&X<w&&Y<h&&!R.some(r=>x<r.right&&X>r.left&&y<r.bottom&&Y>r.top);t.e.style.transform=`translate(${x}px,${y}px)`}t.e.style.opacity=on?1:0}
+  requestAnimationFrame(loop);
+}
+changed();for(const p of ph){spawn(p);p.d=rnd()*14}
+go(0);window.__ready=true;clearTimeout(window.__t);
+window.explainer={go,advance,set,focusOf,EL,get state(){return{step,shT,exposed,mirror,irisR,lensX,LENS_FAR}}};
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
